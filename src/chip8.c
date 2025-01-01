@@ -1,9 +1,216 @@
+#include <stdio.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <assert.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include <SDL2/SDL.h>
 
-#include <stdio.h>
-#include <stdbool.h>
+#define SCREEN_WIDTH 64
+#define SCREEN_HEIGHT 32
+#define ROM_LOAD_ADDR 0x200
+#define FONT_ADDR 0x50
+#define INSTS_PER_SEC 700
+#define USECS_IN_SEC 1000000
 
-int main(int argc, char* args[]) {
+#define PIXEL_OFF 0x808080ff
+#define PIXEL_ON  0xffffffff
+#define PIXEL_SIZE 10
+
+struct chip8_state {
+  uint8_t ram[4096];
+  struct {
+    uint16_t addr;
+    uint8_t gpr[16];
+    uint8_t dt;
+    uint8_t st;
+  } regs;
+
+  uint8_t sp;
+  uint16_t pc;
+  uint16_t stack[16];
+
+  // 64 x 32 pixels, each pixel either 0 or 1.
+  // TODO: store as a bitmap?
+  uint8_t pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
+} chip8;
+
+// Font data from https://tobiasvl.github.io/blog/write-a-chip-8-emulator/
+uint8_t builtin_font_data[] = {
+	0xF0, 0x90, 0x90, 0x90, 0xF0, // 0
+	0x20, 0x60, 0x20, 0x20, 0x70, // 1
+	0xF0, 0x10, 0xF0, 0x80, 0xF0, // 2
+	0xF0, 0x10, 0xF0, 0x10, 0xF0, // 3
+	0x90, 0x90, 0xF0, 0x10, 0x10, // 4
+	0xF0, 0x80, 0xF0, 0x10, 0xF0, // 5
+	0xF0, 0x80, 0xF0, 0x90, 0xF0, // 6
+	0xF0, 0x10, 0x20, 0x40, 0x40, // 7
+	0xF0, 0x90, 0xF0, 0x90, 0xF0, // 8
+	0xF0, 0x90, 0xF0, 0x10, 0xF0, // 9
+	0xF0, 0x90, 0xF0, 0x90, 0x90, // A
+	0xE0, 0x90, 0xE0, 0x90, 0xE0, // B
+	0xF0, 0x80, 0x80, 0x80, 0xF0, // C
+	0xE0, 0x90, 0x90, 0x90, 0xE0, // D
+	0xF0, 0x80, 0xF0, 0x80, 0xF0, // E
+	0xF0, 0x80, 0xF0, 0x80, 0x80  // F
+};
+
+void chip8_state_init(void) {
+  memset(&chip8, 0, sizeof(chip8));
+  memcpy(chip8.ram + FONT_ADDR, builtin_font_data, sizeof(builtin_font_data));
+  chip8.pc = ROM_LOAD_ADDR;
+}
+
+int chip8_load_rom(char *path) {
+  FILE *fp = fopen(path, "rb");
+  if (!fp) {
+    return -1;
+  }
+
+  struct stat buf;
+  if (fstat(fileno(fp), &buf) < 0) {
+    return -1;
+  }
+  fread(chip8.ram + ROM_LOAD_ADDR, 1, buf.st_size, fp);
+  fclose(fp);
+  return 0;
+}
+
+static uint8_t bit_get(uint8_t bitmap, int i) {
+  return (bitmap >> (7 - i)) & 0x1;
+}
+
+void chip8_exec_one(void) {
+  uint8_t *instdata = chip8.ram + chip8.pc;
+  chip8.pc += 2;
+
+  uint16_t inst = ((instdata[0]) << 8) + instdata[1];
+
+  uint16_t addr = inst & 0x0fff;
+  uint8_t x = (inst & 0x0f00) >> 8;
+  uint8_t y = (inst & 0x00f0) >> 4;
+  uint8_t kk = inst & 0x00ff;
+  uint8_t n = inst & 0x000f;
+
+#define TODO(op) assert(0 && "Not implemented: " op);
+  if (inst == 0x00E0) {
+    // CLS
+    memset(chip8.pixels, 0, sizeof(chip8.pixels));
+  } else if (inst == 0x00EE) {
+    TODO("RET");
+  } else if ((inst & 0xf000) == 0) {
+    TODO("SYS addr");
+  } else if ((inst & 0xf000) == 0x1000) {
+    // JP addr
+    chip8.pc = addr;
+  } else if ((inst & 0xf000) == 0x2000) {
+    TODO("CALL addr");
+  } else if ((inst & 0xf000) == 0x3000) {
+    TODO("SE Vx, byte");
+  } else if ((inst & 0xf000) == 0x4000) {
+    TODO("SNE Vx, byte");
+  } else if ((inst & 0xf00f) == 0x5000) {
+    TODO("SE, Vx, Vy");
+  } else if ((inst & 0xf000) == 0x6000) {
+    // LD Vx, byte
+    chip8.regs.gpr[x] = kk;
+  } else if ((inst & 0xf000) == 0x7000) {
+    // ADD Vx, byte
+    chip8.regs.gpr[x] += kk;
+  } else if ((inst & 0xf00f) == 0x8000) {
+    TODO("LD Vx, Vy");
+  } else if ((inst & 0xf00f) == 0x8001) {
+    TODO("OR Vx, Vy");
+  } else if ((inst & 0xf00f) == 0x8002) {
+    TODO("AND Vx, Vy");
+  } else if ((inst & 0xf00f) == 0x8003) {
+    TODO("XOR Vx, Vy");
+  } else if ((inst & 0xf00f) == 0x8004) {
+    TODO("ADD Vx, Vy");
+  } else if ((inst & 0xf00f) == 0x8005) {
+    TODO("SUB Vx, Vy");
+  } else if ((inst & 0xf00f) == 0x8006) {
+    TODO("SHR Vx {, Vy}");
+  } else if ((inst & 0xf00f) == 0x8007) {
+    TODO("SUBN Vx, Vy");
+  } else if ((inst & 0xf00f) == 0x800E) {
+    TODO("SHL Vx {, Vy}");
+  } else if ((inst & 0xf00f) == 0x9000) {
+    TODO("SNE Vx, Vy");
+  } else if ((inst & 0xf000) == 0xA000) {
+    // LD I, addr
+    chip8.regs.addr = addr;
+  } else if ((inst & 0xf000) == 0xB000) {
+    TODO("JP V0, addr");
+  } else if ((inst & 0xf000) == 0xC000) {
+    TODO("RND Vx, byte");
+  } else if ((inst & 0xf000) == 0xD000) {
+    // DRW Vx, Vy, nibble
+    uint8_t vx = chip8.regs.gpr[x] % SCREEN_WIDTH;
+    uint8_t vy = chip8.regs.gpr[y] % SCREEN_HEIGHT;
+    chip8.regs.gpr[0xf] = 0;
+
+    for (uint8_t row = vy; row < vy + n; ++row) {
+      if (row >= SCREEN_HEIGHT) {
+        break;
+      }
+      uint8_t sprite_row = chip8.ram[chip8.regs.addr + row - vy];
+      for (uint8_t col = vx; col < vx + 8; ++col) {
+        if (col >= SCREEN_WIDTH) {
+          break;
+        }
+        uint8_t *screen_pixel = &chip8.pixels[row * SCREEN_WIDTH + col];
+        uint8_t sprite_pixel = bit_get(sprite_row, col - vx);
+        if (sprite_pixel) {
+          if (*screen_pixel) {
+            *screen_pixel = 0;
+            chip8.regs.gpr[0xf] = 1;
+          } else {
+            *screen_pixel = 1;
+          }
+        }
+      }
+    }
+
+  } else if ((inst & 0xf0ff) == 0xE09E) {
+    TODO("SKP Vx");
+  } else if ((inst & 0xf0ff) == 0xE0A1) {
+    TODO("SKNP Vx");
+  } else if ((inst & 0xf0ff) == 0xF007) {
+    TODO("LD Vx, DT");
+  } else if ((inst & 0xf0ff) == 0xF00A) {
+    TODO("LD Vx, K");
+  } else if ((inst & 0xf0ff) == 0xF015) {
+    TODO("LD DT, Vx");
+  } else if ((inst & 0xf0ff) == 0xF018) {
+    TODO("LD ST, Vx");
+  } else if ((inst & 0xf0ff) == 0xF01E) {
+    TODO("ADD I, Vx");
+  } else if ((inst & 0xf0ff) == 0xF029) {
+    TODO("LD F, Vx");
+  } else if ((inst & 0xf0ff) == 0xF033) {
+    TODO("LD B, Vx");
+  } else if ((inst & 0xf0ff) == 0xF055) {
+    TODO("LD [I], Vx");
+  } else if ((inst & 0xf0ff) == 0xF065) {
+    TODO("LD Vx, [I]");
+  }
+
+  usleep((1.0 / INSTS_PER_SEC) * USECS_IN_SEC);
+}
+
+int main(int argc, char* argv[]) {
+  if (argc != 2) {
+    fprintf(stderr, "usage: ./chip8 rom.ch8\n");
+    return 1;
+  }
+
+  chip8_state_init();
+  if (chip8_load_rom(argv[1]) < 0) {
+    perror("failed to load rom");
+  }
+
   if (SDL_Init(SDL_INIT_VIDEO) < 0) {
     fprintf(stderr, "could not initialize sdl2: %s\n", SDL_GetError());
     return 1;
@@ -11,7 +218,10 @@ int main(int argc, char* args[]) {
 
   SDL_Window *window;
   SDL_Renderer *renderer;
-  if (SDL_CreateWindowAndRenderer(640, 480, 0, &window, &renderer) < 0) {
+  if (SDL_CreateWindowAndRenderer(
+        SCREEN_WIDTH * PIXEL_SIZE,
+        SCREEN_HEIGHT * PIXEL_SIZE,
+        0, &window, &renderer) < 0) {
     fprintf(stderr, "could not create window: %s\n", SDL_GetError());
     return 1;
   }
@@ -20,9 +230,24 @@ int main(int argc, char* args[]) {
   SDL_RenderClear(renderer);
   SDL_RenderPresent(renderer);
 
+  SDL_Texture *texture = SDL_CreateTexture(
+      renderer,
+      SDL_PIXELFORMAT_RGBA8888,
+      SDL_TEXTUREACCESS_STREAMING,
+      SCREEN_WIDTH,
+      SCREEN_HEIGHT);
+  if (!texture) {
+    fprintf(stderr, "could not create texture: %s\n", SDL_GetError());
+    return 1;
+  }
+
   bool quit = false;
 
+  Uint32 sdl_pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
+
   while (!quit) {
+    chip8_exec_one();
+
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
       switch (event.type) {
@@ -30,6 +255,16 @@ int main(int argc, char* args[]) {
         quit = true;
       }
     }
+
+    for (int i = 0; i < SCREEN_WIDTH * SCREEN_HEIGHT; ++i) {
+      sdl_pixels[i] = chip8.pixels[i] ? PIXEL_ON : PIXEL_OFF;
+    }
+
+    SDL_UpdateTexture(texture, NULL, sdl_pixels, SCREEN_WIDTH * 4);
+    SDL_RenderClear(renderer);
+    // n.b. SDL_RenderCopy stretches the texture to fit the screen
+    SDL_RenderCopy(renderer, texture, NULL, NULL);
+    SDL_RenderPresent(renderer);
   }
 
   SDL_Quit();
