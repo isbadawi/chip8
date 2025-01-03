@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <assert.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <SDL2/SDL.h>
@@ -98,53 +99,82 @@ void chip8_exec_one(void) {
     // CLS
     memset(chip8.pixels, 0, sizeof(chip8.pixels));
   } else if (inst == 0x00EE) {
-    TODO("RET");
+    // RET
+    chip8.pc = chip8.stack[--chip8.sp];
   } else if ((inst & 0xf000) == 0) {
     TODO("SYS addr");
   } else if ((inst & 0xf000) == 0x1000) {
     // JP addr
     chip8.pc = addr;
   } else if ((inst & 0xf000) == 0x2000) {
-    TODO("CALL addr");
+    // CALL addr
+    chip8.stack[chip8.sp++] = chip8.pc;
+    chip8.pc = addr;
   } else if ((inst & 0xf000) == 0x3000) {
-    TODO("SE Vx, byte");
+    // SE Vx, byte
+    if (chip8.regs.gpr[x] == kk) {
+      chip8.pc += 2;
+    }
   } else if ((inst & 0xf000) == 0x4000) {
-    TODO("SNE Vx, byte");
+    // SNE Vx, byte
+    if (chip8.regs.gpr[x] != kk) {
+      chip8.pc += 2;
+    }
   } else if ((inst & 0xf00f) == 0x5000) {
-    TODO("SE, Vx, Vy");
+    // SE Vx, Vy
+    if (chip8.regs.gpr[x] == chip8.regs.gpr[y]) {
+      chip8.pc += 2;
+    }
   } else if ((inst & 0xf000) == 0x6000) {
     // LD Vx, byte
     chip8.regs.gpr[x] = kk;
   } else if ((inst & 0xf000) == 0x7000) {
     // ADD Vx, byte
     chip8.regs.gpr[x] += kk;
+    // n.b. intentionally not setting VF on overflow.
   } else if ((inst & 0xf00f) == 0x8000) {
-    TODO("LD Vx, Vy");
+    // LD Vx, Vy
+    chip8.regs.gpr[x] = chip8.regs.gpr[y];
   } else if ((inst & 0xf00f) == 0x8001) {
     TODO("OR Vx, Vy");
   } else if ((inst & 0xf00f) == 0x8002) {
-    TODO("AND Vx, Vy");
+    // AND Vx, Vy
+    chip8.regs.gpr[x] &= chip8.regs.gpr[y];
   } else if ((inst & 0xf00f) == 0x8003) {
-    TODO("XOR Vx, Vy");
+    // XOR Vx, Vy
+    chip8.regs.gpr[x] ^= chip8.regs.gpr[y];
   } else if ((inst & 0xf00f) == 0x8004) {
-    TODO("ADD Vx, Vy");
+    // ADD Vx, Vy
+    uint16_t sum = chip8.regs.gpr[x] + chip8.regs.gpr[y];
+    chip8.regs.gpr[0xf] = sum > 255;
+    chip8.regs.gpr[x] = sum & 0xff;
   } else if ((inst & 0xf00f) == 0x8005) {
-    TODO("SUB Vx, Vy");
+    // SUB Vx, Vy
+    chip8.regs.gpr[0xf] = chip8.regs.gpr[x] > chip8.regs.gpr[y];
+    chip8.regs.gpr[x] -= chip8.regs.gpr[y];
   } else if ((inst & 0xf00f) == 0x8006) {
-    TODO("SHR Vx {, Vy}");
+    // SHR Vx {, Vy}
+    chip8.regs.gpr[0xf] = chip8.regs.gpr[x] & 0x1;
+    chip8.regs.gpr[x] >>= 1;
   } else if ((inst & 0xf00f) == 0x8007) {
     TODO("SUBN Vx, Vy");
   } else if ((inst & 0xf00f) == 0x800E) {
-    TODO("SHL Vx {, Vy}");
+    // SHL Vx {, Vy}
+    chip8.regs.gpr[0xf] = (chip8.regs.gpr[x] & 0x80) != 0;
+    chip8.regs.gpr[x] <<= 1;
   } else if ((inst & 0xf00f) == 0x9000) {
-    TODO("SNE Vx, Vy");
+    // SNE Vx, Vy
+    if (chip8.regs.gpr[x] != chip8.regs.gpr[y]) {
+      chip8.pc += 2;
+    }
   } else if ((inst & 0xf000) == 0xA000) {
     // LD I, addr
     chip8.regs.addr = addr;
   } else if ((inst & 0xf000) == 0xB000) {
     TODO("JP V0, addr");
   } else if ((inst & 0xf000) == 0xC000) {
-    TODO("RND Vx, byte");
+    // RND Vx, byte
+    chip8.regs.gpr[x] = (rand() % 256) & kk;
   } else if ((inst & 0xf000) == 0xD000) {
     // DRW Vx, Vy, nibble
     uint8_t vx = chip8.regs.gpr[x] % SCREEN_WIDTH;
@@ -186,15 +216,18 @@ void chip8_exec_one(void) {
   } else if ((inst & 0xf0ff) == 0xF018) {
     TODO("LD ST, Vx");
   } else if ((inst & 0xf0ff) == 0xF01E) {
-    TODO("ADD I, Vx");
+    // ADD I, Vx
+    chip8.regs.addr += chip8.regs.gpr[x];
   } else if ((inst & 0xf0ff) == 0xF029) {
     TODO("LD F, Vx");
   } else if ((inst & 0xf0ff) == 0xF033) {
     TODO("LD B, Vx");
   } else if ((inst & 0xf0ff) == 0xF055) {
-    TODO("LD [I], Vx");
+    // LD [I], Vx
+    memcpy(chip8.ram + chip8.regs.addr, chip8.regs.gpr, x + 1);
   } else if ((inst & 0xf0ff) == 0xF065) {
-    TODO("LD Vx, [I]");
+    // LD Vx, [I]
+    memcpy(chip8.regs.gpr, chip8.ram + chip8.regs.addr, x + 1);
   }
 
   usleep((1.0 / INSTS_PER_SEC) * USECS_IN_SEC);
@@ -205,6 +238,9 @@ int main(int argc, char* argv[]) {
     fprintf(stderr, "usage: ./chip8 rom.ch8\n");
     return 1;
   }
+
+  // TODO: set a deterministic seed for testing
+  srand(time(NULL));
 
   chip8_state_init();
   if (chip8_load_rom(argv[1]) < 0) {
