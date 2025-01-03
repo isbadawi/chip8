@@ -14,6 +14,7 @@
 #define FONT_ADDR 0x50
 #define INSTS_PER_SEC 700
 #define USECS_IN_SEC 1000000
+#define DT_UPDATE_INTERVAL_MSECS (1000/60) // 60 times per second
 
 #define PIXEL_OFF 0x808080ff
 #define PIXEL_ON  0xffffffff
@@ -78,11 +79,51 @@ int chip8_load_rom(char *path) {
   return 0;
 }
 
+// SDL timer callback to implement the delay timer register.
+Uint32 chip8_update_timers(Uint32 interval, void *param) {
+  if (chip8.regs.dt) {
+    chip8.regs.dt--;
+  }
+  if (chip8.regs.st) {
+    chip8.regs.st--;
+    // TODO: play a sound with SDL
+    printf("\a");
+    fflush(stdout);
+  }
+  return DT_UPDATE_INTERVAL_MSECS;
+}
+
 static uint8_t bit_get(uint8_t bitmap, int i) {
   return (bitmap >> (7 - i)) & 0x1;
 }
 
-void chip8_exec_one(void) {
+// hex -> qwerty keyboard layout
+// 1 2 3 c    1 2 3 4
+// 4 5 6 d    q w e r
+// 7 8 9 e    a s d f
+// a 0 b f    z x c v
+static SDL_Scancode qwerty_key(uint8_t hex_key) {
+  switch (hex_key) {
+  case 0x1: return SDL_SCANCODE_1;
+  case 0x2: return SDL_SCANCODE_2;
+  case 0x3: return SDL_SCANCODE_3;
+  case 0xc: return SDL_SCANCODE_4;
+  case 0x4: return SDL_SCANCODE_Q;
+  case 0x5: return SDL_SCANCODE_W;
+  case 0x6: return SDL_SCANCODE_E;
+  case 0xd: return SDL_SCANCODE_R;
+  case 0x7: return SDL_SCANCODE_A;
+  case 0x8: return SDL_SCANCODE_S;
+  case 0x9: return SDL_SCANCODE_D;
+  case 0xa: return SDL_SCANCODE_Z;
+  case 0x0: return SDL_SCANCODE_X;
+  case 0xb: return SDL_SCANCODE_C;
+  case 0xf: return SDL_SCANCODE_V;
+  default: assert(0);
+  }
+}
+
+void chip8_exec_one(const uint8_t *keypad) {
   uint8_t *instdata = chip8.ram + chip8.pc;
   chip8.pc += 2;
 
@@ -204,24 +245,37 @@ void chip8_exec_one(void) {
     }
 
   } else if ((inst & 0xf0ff) == 0xE09E) {
-    TODO("SKP Vx");
+    // SKP Vx
+    if (keypad[qwerty_key(chip8.regs.gpr[x])]) {
+      chip8.pc += 2;
+    }
   } else if ((inst & 0xf0ff) == 0xE0A1) {
-    TODO("SKNP Vx");
+    // SKNP Vx
+    if (!keypad[qwerty_key(chip8.regs.gpr[x])]) {
+      chip8.pc += 2;
+    }
   } else if ((inst & 0xf0ff) == 0xF007) {
-    TODO("LD Vx, DT");
+    // LD Vx, DT
+    chip8.regs.gpr[x] = chip8.regs.dt;
   } else if ((inst & 0xf0ff) == 0xF00A) {
     TODO("LD Vx, K");
   } else if ((inst & 0xf0ff) == 0xF015) {
-    TODO("LD DT, Vx");
+    // LD DT, Vx
+    chip8.regs.dt = chip8.regs.gpr[x];
   } else if ((inst & 0xf0ff) == 0xF018) {
-    TODO("LD ST, Vx");
+    // LD ST, Vx
+    chip8.regs.st = chip8.regs.gpr[x];
   } else if ((inst & 0xf0ff) == 0xF01E) {
     // ADD I, Vx
     chip8.regs.addr += chip8.regs.gpr[x];
   } else if ((inst & 0xf0ff) == 0xF029) {
-    TODO("LD F, Vx");
+    // LD F, Vx
+    chip8.regs.addr = FONT_ADDR + 5 * chip8.regs.gpr[x];
   } else if ((inst & 0xf0ff) == 0xF033) {
-    TODO("LD B, Vx");
+    // LD B, Vx
+    uint8_t val = chip8.regs.gpr[x];
+    uint8_t mem[3] = {(val / 100) % 10, (val / 10) % 10, val % 10};
+    memcpy(chip8.ram + chip8.regs.addr, mem, sizeof(mem));
   } else if ((inst & 0xf0ff) == 0xF055) {
     // LD [I], Vx
     memcpy(chip8.ram + chip8.regs.addr, chip8.regs.gpr, x + 1);
@@ -247,7 +301,7 @@ int main(int argc, char* argv[]) {
     perror("failed to load rom");
   }
 
-  if (SDL_Init(SDL_INIT_VIDEO) < 0) {
+  if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) < 0) {
     fprintf(stderr, "could not initialize sdl2: %s\n", SDL_GetError());
     return 1;
   }
@@ -281,8 +335,10 @@ int main(int argc, char* argv[]) {
 
   Uint32 sdl_pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
 
+  SDL_AddTimer(DT_UPDATE_INTERVAL_MSECS, chip8_update_timers, NULL);
+
   while (!quit) {
-    chip8_exec_one();
+    chip8_exec_one(SDL_GetKeyboardState(NULL));
 
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
