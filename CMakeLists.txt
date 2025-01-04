@@ -3,7 +3,8 @@ project(chip8)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 set(CHIP8_SRCS
-  src/chip8.c)
+  src/chip8.c
+  src/chip8-sdl.c)
 
 set(CHIP8_DIS_SRCS
   src/chip8-dis.c)
