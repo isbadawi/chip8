@@ -33,6 +33,8 @@ struct chip8_state {
   uint16_t pc;
   uint16_t stack[16];
 
+  uint8_t keypad[16];
+
   // 64 x 32 pixels, each pixel either 0 or 1.
   // TODO: store as a bitmap?
   uint8_t pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
@@ -97,33 +99,7 @@ static uint8_t bit_get(uint8_t bitmap, int i) {
   return (bitmap >> (7 - i)) & 0x1;
 }
 
-// hex -> qwerty keyboard layout
-// 1 2 3 c    1 2 3 4
-// 4 5 6 d    q w e r
-// 7 8 9 e    a s d f
-// a 0 b f    z x c v
-static SDL_Scancode qwerty_key(uint8_t hex_key) {
-  switch (hex_key) {
-  case 0x1: return SDL_SCANCODE_1;
-  case 0x2: return SDL_SCANCODE_2;
-  case 0x3: return SDL_SCANCODE_3;
-  case 0xc: return SDL_SCANCODE_4;
-  case 0x4: return SDL_SCANCODE_Q;
-  case 0x5: return SDL_SCANCODE_W;
-  case 0x6: return SDL_SCANCODE_E;
-  case 0xd: return SDL_SCANCODE_R;
-  case 0x7: return SDL_SCANCODE_A;
-  case 0x8: return SDL_SCANCODE_S;
-  case 0x9: return SDL_SCANCODE_D;
-  case 0xa: return SDL_SCANCODE_Z;
-  case 0x0: return SDL_SCANCODE_X;
-  case 0xb: return SDL_SCANCODE_C;
-  case 0xf: return SDL_SCANCODE_V;
-  default: assert(0);
-  }
-}
-
-void chip8_exec_one(const uint8_t *keypad) {
+void chip8_exec_one(void) {
   uint8_t *instdata = chip8.ram + chip8.pc;
   chip8.pc += 2;
 
@@ -246,12 +222,12 @@ void chip8_exec_one(const uint8_t *keypad) {
 
   } else if ((inst & 0xf0ff) == 0xE09E) {
     // SKP Vx
-    if (keypad[qwerty_key(chip8.regs.gpr[x])]) {
+    if (chip8.keypad[chip8.regs.gpr[x]]) {
       chip8.pc += 2;
     }
   } else if ((inst & 0xf0ff) == 0xE0A1) {
     // SKNP Vx
-    if (!keypad[qwerty_key(chip8.regs.gpr[x])]) {
+    if (!chip8.keypad[chip8.regs.gpr[x]]) {
       chip8.pc += 2;
     }
   } else if ((inst & 0xf0ff) == 0xF007) {
@@ -285,6 +261,33 @@ void chip8_exec_one(const uint8_t *keypad) {
   }
 
   usleep((1.0 / INSTS_PER_SEC) * USECS_IN_SEC);
+}
+
+// hex -> qwerty keyboard layout
+// 1 2 3 c    1 2 3 4
+// 4 5 6 d    q w e r
+// 7 8 9 e    a s d f
+// a 0 b f    z x c v
+static SDL_Scancode qwerty_key(uint8_t hex_key) {
+  switch (hex_key) {
+  case 0x1: return SDL_SCANCODE_1;
+  case 0x2: return SDL_SCANCODE_2;
+  case 0x3: return SDL_SCANCODE_3;
+  case 0xc: return SDL_SCANCODE_4;
+  case 0x4: return SDL_SCANCODE_Q;
+  case 0x5: return SDL_SCANCODE_W;
+  case 0x6: return SDL_SCANCODE_E;
+  case 0xd: return SDL_SCANCODE_R;
+  case 0x7: return SDL_SCANCODE_A;
+  case 0x8: return SDL_SCANCODE_S;
+  case 0x9: return SDL_SCANCODE_D;
+  case 0xe: return SDL_SCANCODE_F;
+  case 0xa: return SDL_SCANCODE_Z;
+  case 0x0: return SDL_SCANCODE_X;
+  case 0xb: return SDL_SCANCODE_C;
+  case 0xf: return SDL_SCANCODE_V;
+  default: assert(0);
+  }
 }
 
 int main(int argc, char* argv[]) {
@@ -338,7 +341,11 @@ int main(int argc, char* argv[]) {
   SDL_AddTimer(DT_UPDATE_INTERVAL_MSECS, chip8_update_timers, NULL);
 
   while (!quit) {
-    chip8_exec_one(SDL_GetKeyboardState(NULL));
+    const uint8_t *keyboard = SDL_GetKeyboardState(NULL);
+    for (uint8_t i = 0; i < 16; ++i) {
+      chip8.keypad[i] = keyboard[qwerty_key(i)];
+    }
+    chip8_exec_one();
 
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
