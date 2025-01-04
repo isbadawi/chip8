@@ -82,7 +82,6 @@ void chip8_exec_one(struct chip8 *chip8) {
   uint8_t kk = inst & 0x00ff;
   uint8_t n = inst & 0x000f;
 
-#define TODO(op) assert(0 && "Not implemented: " op);
   if (inst == 0x00E0) {
     // CLS
     memset(chip8->pixels, 0, sizeof(chip8->pixels));
@@ -90,7 +89,7 @@ void chip8_exec_one(struct chip8 *chip8) {
     // RET
     chip8->pc = chip8->stack[--chip8->sp];
   } else if ((inst & 0xf000) == 0) {
-    TODO("SYS addr");
+    assert(0 && "Not implemented: SYS addr");
   } else if ((inst & 0xf000) == 0x1000) {
     // JP addr
     chip8->pc = addr;
@@ -124,7 +123,8 @@ void chip8_exec_one(struct chip8 *chip8) {
     // LD Vx, Vy
     chip8->regs.gpr[x] = chip8->regs.gpr[y];
   } else if ((inst & 0xf00f) == 0x8001) {
-    TODO("OR Vx, Vy");
+    // OR Vx, Vy
+    chip8->regs.gpr[x] |= chip8->regs.gpr[y];
   } else if ((inst & 0xf00f) == 0x8002) {
     // AND Vx, Vy
     chip8->regs.gpr[x] &= chip8->regs.gpr[y];
@@ -145,7 +145,9 @@ void chip8_exec_one(struct chip8 *chip8) {
     chip8->regs.gpr[0xf] = chip8->regs.gpr[x] & 0x1;
     chip8->regs.gpr[x] >>= 1;
   } else if ((inst & 0xf00f) == 0x8007) {
-    TODO("SUBN Vx, Vy");
+    // SUBN Vx, Vy
+    chip8->regs.gpr[0xf] = chip8->regs.gpr[y] > chip8->regs.gpr[x];
+    chip8->regs.gpr[x] = chip8->regs.gpr[y] - chip8->regs.gpr[x];
   } else if ((inst & 0xf00f) == 0x800E) {
     // SHL Vx {, Vy}
     chip8->regs.gpr[0xf] = (chip8->regs.gpr[x] & 0x80) != 0;
@@ -159,7 +161,8 @@ void chip8_exec_one(struct chip8 *chip8) {
     // LD I, addr
     chip8->regs.addr = addr;
   } else if ((inst & 0xf000) == 0xB000) {
-    TODO("JP V0, addr");
+    // JP V0, addr
+    chip8->pc = addr + chip8->regs.gpr[0];
   } else if ((inst & 0xf000) == 0xC000) {
     // RND Vx, byte
     chip8->regs.gpr[x] = (rand() % 256) & kk;
