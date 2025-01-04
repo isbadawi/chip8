@@ -62,11 +62,11 @@ static uint8_t wait_for_key(void) {
   }
 }
 
-Uint32 update_timers(Uint32 interval, void *param) {
+Uint32 update_timers(Uint32 interval __attribute__((unused)), void *param) {
   struct chip8 *chip8 = param;
   chip8_update_timers(chip8);
   return CHIP8_TIMER_UPDATE_INTERVAL_MSECS;
-};
+}
 
 struct chip8 chip8;
 

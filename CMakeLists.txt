@@ -1,6 +1,8 @@
-cmake_minimum_required(VERSION 3.7)
+cmake_minimum_required(VERSION 3.10)
 project(chip8)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+add_compile_options(-Wall -Wextra -pedantic -Werror)
 
 set(CHIP8_SRCS
   src/chip8.c

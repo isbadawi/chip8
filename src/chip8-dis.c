@@ -89,12 +89,12 @@ void chip8_dis_one(uint16_t inst, char *buf, size_t buflen) {
 
 void chip8_dis(uint8_t *rom, size_t rom_size) {
   char instbuf[32];
-  for (int offset = 0; offset < rom_size; offset += 2) {
+  for (size_t offset = 0; offset < rom_size; offset += 2) {
     uint8_t *instdata = rom + offset;
     uint16_t inst = ((instdata[0]) << 8) + instdata[1];
     chip8_dis_one(inst, instbuf, sizeof(instbuf));
 
-    printf("%04x: %04x    %s\n", 0x200 + offset, inst, instbuf);
+    printf("%04zx: %04x    %s\n", 0x200 + offset, inst, instbuf);
   }
 }
 
