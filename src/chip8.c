@@ -38,6 +38,10 @@ struct chip8_state {
   // 64 x 32 pixels, each pixel either 0 or 1.
   // TODO: store as a bitmap?
   uint8_t pixels[SCREEN_WIDTH * SCREEN_HEIGHT];
+
+  struct {
+    uint8_t (*wait_for_key)(void);
+  } callbacks;
 } chip8;
 
 // Font data from https://tobiasvl.github.io/blog/write-a-chip-8-emulator/
@@ -234,7 +238,8 @@ void chip8_exec_one(void) {
     // LD Vx, DT
     chip8.regs.gpr[x] = chip8.regs.dt;
   } else if ((inst & 0xf0ff) == 0xF00A) {
-    TODO("LD Vx, K");
+    // LD Vx, K
+    chip8.regs.gpr[x] = chip8.callbacks.wait_for_key();
   } else if ((inst & 0xf0ff) == 0xF015) {
     // LD DT, Vx
     chip8.regs.dt = chip8.regs.gpr[x];
@@ -268,25 +273,49 @@ void chip8_exec_one(void) {
 // 4 5 6 d    q w e r
 // 7 8 9 e    a s d f
 // a 0 b f    z x c v
-static SDL_Scancode qwerty_key(uint8_t hex_key) {
-  switch (hex_key) {
-  case 0x1: return SDL_SCANCODE_1;
-  case 0x2: return SDL_SCANCODE_2;
-  case 0x3: return SDL_SCANCODE_3;
-  case 0xc: return SDL_SCANCODE_4;
-  case 0x4: return SDL_SCANCODE_Q;
-  case 0x5: return SDL_SCANCODE_W;
-  case 0x6: return SDL_SCANCODE_E;
-  case 0xd: return SDL_SCANCODE_R;
-  case 0x7: return SDL_SCANCODE_A;
-  case 0x8: return SDL_SCANCODE_S;
-  case 0x9: return SDL_SCANCODE_D;
-  case 0xe: return SDL_SCANCODE_F;
-  case 0xa: return SDL_SCANCODE_Z;
-  case 0x0: return SDL_SCANCODE_X;
-  case 0xb: return SDL_SCANCODE_C;
-  case 0xf: return SDL_SCANCODE_V;
-  default: assert(0);
+SDL_Scancode hex_to_qwerty_keys[16] = {
+  SDL_SCANCODE_X,
+  SDL_SCANCODE_1,
+  SDL_SCANCODE_2,
+  SDL_SCANCODE_3,
+  SDL_SCANCODE_Q,
+  SDL_SCANCODE_W,
+  SDL_SCANCODE_E,
+  SDL_SCANCODE_A,
+  SDL_SCANCODE_S,
+  SDL_SCANCODE_D,
+  SDL_SCANCODE_Z,
+  SDL_SCANCODE_C,
+  SDL_SCANCODE_4,
+  SDL_SCANCODE_R,
+  SDL_SCANCODE_F,
+  SDL_SCANCODE_V,
+};
+
+static SDL_Scancode hex_to_qwerty_key(uint8_t hex_key) {
+  assert(hex_key <= 0xf);
+  return hex_to_qwerty_keys[hex_key];
+}
+
+static uint8_t qwerty_to_hex_key(SDL_Scancode qwerty_key) {
+  for (uint8_t i = 0; i < 16; ++i) {
+    if (hex_to_qwerty_keys[i] == qwerty_key) {
+      return i;
+    }
+  }
+  return 255;
+}
+
+static uint8_t wait_for_key(void) {
+  SDL_Event event;
+  while (true) {
+    SDL_WaitEvent(&event);
+    if (event.type == SDL_KEYDOWN) {
+      uint8_t key = qwerty_to_hex_key(event.key.keysym.scancode);
+      if (key != 255) {
+        return key;
+      }
+    }
   }
 }
 
@@ -340,10 +369,12 @@ int main(int argc, char* argv[]) {
 
   SDL_AddTimer(DT_UPDATE_INTERVAL_MSECS, chip8_update_timers, NULL);
 
+  chip8.callbacks.wait_for_key = wait_for_key;
+
   while (!quit) {
     const uint8_t *keyboard = SDL_GetKeyboardState(NULL);
     for (uint8_t i = 0; i < 16; ++i) {
-      chip8.keypad[i] = keyboard[qwerty_key(i)];
+      chip8.keypad[i] = keyboard[hex_to_qwerty_key(i)];
     }
     chip8_exec_one();
 
