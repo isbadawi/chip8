@@ -4,7 +4,7 @@
 
 #define CHIP8_SCREEN_WIDTH 64
 #define CHIP8_SCREEN_HEIGHT 32
-#define CHIP8_TIMER_UPDATE_INTERVAL_MSECS (1000/60) // 60 times per second
+#define CHIP8_TIMER_UPDATE_INTERVAL_MSECS (1000 / 60) // 60 times per second
 
 struct chip8 {
   uint8_t ram[4096];

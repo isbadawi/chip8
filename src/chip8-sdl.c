@@ -8,7 +8,7 @@
 #include "chip8.h"
 
 #define PIXEL_OFF 0x808080ff
-#define PIXEL_ON  0xffffffff
+#define PIXEL_ON 0xffffffff
 #define PIXEL_SIZE 10
 
 // hex -> qwerty keyboard layout
@@ -17,22 +17,10 @@
 // 7 8 9 e    a s d f
 // a 0 b f    z x c v
 SDL_Scancode hex_to_qwerty_keys[16] = {
-  SDL_SCANCODE_X,
-  SDL_SCANCODE_1,
-  SDL_SCANCODE_2,
-  SDL_SCANCODE_3,
-  SDL_SCANCODE_Q,
-  SDL_SCANCODE_W,
-  SDL_SCANCODE_E,
-  SDL_SCANCODE_A,
-  SDL_SCANCODE_S,
-  SDL_SCANCODE_D,
-  SDL_SCANCODE_Z,
-  SDL_SCANCODE_C,
-  SDL_SCANCODE_4,
-  SDL_SCANCODE_R,
-  SDL_SCANCODE_F,
-  SDL_SCANCODE_V,
+    SDL_SCANCODE_X, SDL_SCANCODE_1, SDL_SCANCODE_2, SDL_SCANCODE_3,
+    SDL_SCANCODE_Q, SDL_SCANCODE_W, SDL_SCANCODE_E, SDL_SCANCODE_A,
+    SDL_SCANCODE_S, SDL_SCANCODE_D, SDL_SCANCODE_Z, SDL_SCANCODE_C,
+    SDL_SCANCODE_4, SDL_SCANCODE_R, SDL_SCANCODE_F, SDL_SCANCODE_V,
 };
 
 static SDL_Scancode hex_to_qwerty_key(uint8_t hex_key) {
@@ -70,7 +58,7 @@ Uint32 update_timers(Uint32 interval __attribute__((unused)), void *param) {
 
 struct chip8 chip8;
 
-int main(int argc, char* argv[]) {
+int main(int argc, char *argv[]) {
   if (argc != 2) {
     fprintf(stderr, "usage: ./chip8 rom.ch8\n");
     return 1;
@@ -92,10 +80,9 @@ int main(int argc, char* argv[]) {
 
   SDL_Window *window;
   SDL_Renderer *renderer;
-  if (SDL_CreateWindowAndRenderer(
-        CHIP8_SCREEN_WIDTH * PIXEL_SIZE,
-        CHIP8_SCREEN_HEIGHT * PIXEL_SIZE,
-        0, &window, &renderer) < 0) {
+  if (SDL_CreateWindowAndRenderer(CHIP8_SCREEN_WIDTH * PIXEL_SIZE,
+                                  CHIP8_SCREEN_HEIGHT * PIXEL_SIZE, 0, &window,
+                                  &renderer) < 0) {
     fprintf(stderr, "could not create window: %s\n", SDL_GetError());
     return 1;
   }
@@ -105,11 +92,8 @@ int main(int argc, char* argv[]) {
   SDL_RenderPresent(renderer);
 
   SDL_Texture *texture = SDL_CreateTexture(
-      renderer,
-      SDL_PIXELFORMAT_RGBA8888,
-      SDL_TEXTUREACCESS_STREAMING,
-      CHIP8_SCREEN_WIDTH,
-      CHIP8_SCREEN_HEIGHT);
+      renderer, SDL_PIXELFORMAT_RGBA8888, SDL_TEXTUREACCESS_STREAMING,
+      CHIP8_SCREEN_WIDTH, CHIP8_SCREEN_HEIGHT);
   if (!texture) {
     fprintf(stderr, "could not create texture: %s\n", SDL_GetError());
     return 1;
