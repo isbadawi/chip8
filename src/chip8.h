@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdint.h>
+#include <stdbool.h>
 
 #define CHIP8_SCREEN_WIDTH 64
 #define CHIP8_SCREEN_HEIGHT 32
@@ -38,3 +39,5 @@ int chip8_load_rom(struct chip8 *chip8, char *path);
 void chip8_update_timers(struct chip8 *chip8);
 
 void chip8_exec_one(struct chip8 *chip8);
+
+void chip8_dis_one(uint8_t *instdata, char *buf, size_t buflen);

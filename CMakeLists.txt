@@ -12,4 +12,5 @@ add_executable(chip8
 target_link_libraries(chip8 PRIVATE SDL2::SDL2)
 
 add_executable(chip8-dis
+  src/chip8.c
   src/chip8-dis.c)

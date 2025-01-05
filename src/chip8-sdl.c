@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdio.h>
 #include <time.h>
+#include <getopt.h>
 
 #include <SDL.h>
 
@@ -58,9 +59,23 @@ Uint32 update_timers(Uint32 interval __attribute__((unused)), void *param) {
 
 struct chip8 chip8;
 
+static struct option long_options[] = {
+  {"debug", no_argument, NULL, 'd'},
+  {NULL, 0, NULL, 0}
+};
+
 int main(int argc, char *argv[]) {
-  if (argc != 2) {
-    fprintf(stderr, "usage: ./chip8 rom.ch8\n");
+  bool debug_flag = false;
+
+  char ch;
+  while ((ch = getopt_long(argc, argv, "d", long_options, NULL)) != -1) {
+    switch (ch) {
+    case 'd': debug_flag = true; break;
+    }
+  }
+
+  if (optind >= argc) {
+    fprintf(stderr, "usage: ./chip8 [--debug] rom.ch8\n");
     return 1;
   }
 
@@ -69,7 +84,7 @@ int main(int argc, char *argv[]) {
 
   chip8_state_init(&chip8);
   chip8.callbacks.wait_for_key = wait_for_key;
-  if (chip8_load_rom(&chip8, argv[1]) < 0) {
+  if (chip8_load_rom(&chip8, argv[optind]) < 0) {
     perror("failed to load rom");
   }
 
@@ -105,7 +120,63 @@ int main(int argc, char *argv[]) {
 
   SDL_AddTimer(CHIP8_TIMER_UPDATE_INTERVAL_MSECS, update_timers, &chip8);
 
+  enum {
+    EXEC_STOPPED,
+    EXEC_STEP,
+    EXEC_CONTINUE,
+  } exec_state = debug_flag ? EXEC_STOPPED : EXEC_CONTINUE;
+
   while (!quit) {
+    if (debug_flag) {
+      while (exec_state == EXEC_STOPPED) {
+        uint8_t *instdata = chip8.ram + chip8.pc;
+        char instbuf[32];
+        chip8_dis_one(instdata, instbuf, sizeof(instbuf));
+        printf("%04x: %02x %02x    %s\n",
+          chip8.pc, instdata[0], instdata[1], instbuf);
+
+        printf("(chip8) ");
+        fflush(stdout);
+
+        char *line = NULL;
+        size_t len = 0;
+        getline(&line, &len, stdin);
+
+        if (!strcmp(line, "continue\n")) {
+          exec_state = EXEC_CONTINUE;
+        } else if (!strcmp(line, "next\n")) {
+          exec_state = EXEC_STEP;
+        } else if (!strcmp(line, "info registers\n")) {
+          for (uint8_t i = 0; i < 16; ++i) {
+            printf("V%X = 0x%x\n", i, chip8.regs.gpr[i]);
+          }
+          printf("I  = 0x%x\n", chip8.regs.addr);
+          printf("PC = 0x%x\n", chip8.pc);
+        }
+      }
+    }
+
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+      switch (event.type) {
+      case SDL_KEYDOWN:
+        if (debug_flag &&
+            exec_state == EXEC_CONTINUE &&
+            event.key.keysym.scancode == SDL_SCANCODE_C &&
+            (event.key.keysym.mod & KMOD_LCTRL)) {
+          exec_state = EXEC_STOPPED;
+        }
+        break;
+      case SDL_QUIT:
+        quit = true;
+        break;
+      }
+    }
+
+    if (exec_state == EXEC_STOPPED) {
+      continue;
+    }
+
     // Only redraw the screen after DRW instructions.
     bool redraw = (*(chip8.ram + chip8.pc) & 0xf0) == 0xD0;
 
@@ -115,12 +186,8 @@ int main(int argc, char *argv[]) {
     }
     chip8_exec_one(&chip8);
 
-    SDL_Event event;
-    while (SDL_PollEvent(&event)) {
-      switch (event.type) {
-      case SDL_QUIT:
-        quit = true;
-      }
+    if (exec_state == EXEC_STEP) {
+      exec_state = EXEC_STOPPED;
     }
 
     if (!redraw) {
