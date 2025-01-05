@@ -106,6 +106,9 @@ int main(int argc, char *argv[]) {
   SDL_AddTimer(CHIP8_TIMER_UPDATE_INTERVAL_MSECS, update_timers, &chip8);
 
   while (!quit) {
+    // Only redraw the screen after DRW instructions.
+    bool redraw = (*(chip8.ram + chip8.pc) & 0xf0) == 0xD0;
+
     const uint8_t *keyboard = SDL_GetKeyboardState(NULL);
     for (uint8_t i = 0; i < 16; ++i) {
       chip8.keypad[i] = keyboard[hex_to_qwerty_key(i)];
@@ -118,6 +121,10 @@ int main(int argc, char *argv[]) {
       case SDL_QUIT:
         quit = true;
       }
+    }
+
+    if (!redraw) {
+      continue;
     }
 
     for (int i = 0; i < CHIP8_SCREEN_WIDTH * CHIP8_SCREEN_HEIGHT; ++i) {
