@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <time.h>
 
-#include <SDL2/SDL.h>
+#include <SDL.h>
 
 #include "chip8.h"
 

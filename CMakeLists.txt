@@ -13,7 +13,6 @@ set(CHIP8_DIS_SRCS
 
 add_executable(chip8 ${CHIP8_SRCS})
 find_package(SDL2 REQUIRED)
-target_include_directories(chip8 PRIVATE ${SDL2_INCLUDE_DIRS})
-target_link_libraries(chip8 ${SDL2_LIBRARIES})
+target_link_libraries(chip8 PRIVATE SDL2::SDL2)
 
 add_executable(chip8-dis ${CHIP8_DIS_SRCS})
